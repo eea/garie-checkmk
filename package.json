@@ -1,6 +1,6 @@
 {
     "name": "garie-checkmk",
-    "version": "0.1.5",
+    "version": "0.1.6",
     "description": "Checkmk availability score",
     "engines": {
         "node": ">=6"
@@ -12,7 +12,7 @@
     },
     "dependencies": {
         "csvtojson": "^2.0.10",
-        "garie-plugin": "https://github.com/eea/garie-plugin#0.0.45",
+        "garie-plugin": "https://github.com/eea/garie-plugin#0.0.47",
         "node-fetch": "^2.7.0",
         "date-fns": "2.30.0",
         "date-fns-tz": "2.0.1"
