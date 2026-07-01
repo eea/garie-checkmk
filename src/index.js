@@ -414,7 +414,7 @@ async function getServicesForHost(server, site_name, headers, host) {
 }
 
 async function getHosts() {
-  const additional_hosts = config.plugins.checkmk.additional_hosts;
+  const additional_hosts = config.plugins.checkmk.additional_hosts || [];
 
   try {
     const partial_url = "check_mk/api/1.0/domain-types/host/collections/all"
@@ -494,6 +494,7 @@ const main = async () => {
     await getHosts();
 
     servicesAsList = getAllServicesAsList(SERVER_CONFIG);
+    console.log(`Found ${servicesAsList.length} HTTP services from checkmk.`);
 
     const { app, influx_obj } = await garie_plugin.init({
       getData: myGetData,
