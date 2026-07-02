@@ -416,10 +416,10 @@ async function getServicesForHost(server, site_name, headers, host) {
 async function getHosts() {
   const additional_hosts = config.plugins.checkmk.additional_hosts || [];
 
-  try {
-    const partial_url = "check_mk/api/1.0/domain-types/host/collections/all"
+  const partial_url = "check_mk/api/1.0/domain-types/host/collections/all"
 
-    for (const server_info of SERVER_CONFIG) {
+  for (const server_info of SERVER_CONFIG) {
+    try {
       let hosts = new Set();
       const { server, site_name, secret, checkmk_username } = server_info;
       console.log(`Getting hosts for server ${server} from checkmk.`);
@@ -441,6 +441,11 @@ async function getHosts() {
 
       const jsonResponse = await response.json();
 
+      if (!jsonResponse["value"] || !Array.isArray(jsonResponse["value"])) {
+        console.log(`Unexpected response format from checkmk server ${server}. Response:`, JSON.stringify(jsonResponse).slice(0, 200));
+        return;
+      }
+
       for (const host of jsonResponse["value"]) {
         if (host["title"] !== host["extensions"]["name"]) {
           console.log("Host: ", host["title"], host["extentions"]);
@@ -460,10 +465,9 @@ async function getHosts() {
           });
         }
       }
+    } catch (err) {
+      console.log(`Could not get hosts from checkmk server ${server_info.server}.`, err);
     }
-
-  } catch (err) {
-    console.log("Could not get hosts from checkmk.", err);
   }
 }
 
