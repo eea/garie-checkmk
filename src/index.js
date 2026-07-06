@@ -4,6 +4,11 @@ const config = require('../config');
 const fs = require('fs-extra');
 const { execSync } = require('child_process');
 const fetch = require('node-fetch');
+const fetchWithTimeout = (url, opts = {}, timeoutMs = 30000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...opts, signal: controller.signal }).finally(() => clearTimeout(timer));
+};
 const csv = require('csvtojson');
 const URL = require('url').URL;
 const dateFns = require('date-fns');
@@ -381,7 +386,7 @@ async function getServicesForHost(server, site_name, headers, host) {
 
     const SERVICES_API_URL = new URL(`/${site_name}/${services_partial_url}?` + params, `https://${server}`);
 
-    const service_response = await fetch(SERVICES_API_URL, {
+    const service_response = await fetchWithTimeout(SERVICES_API_URL, {
       method: 'GET',
       headers: headers,
     });
@@ -434,7 +439,7 @@ async function getHosts() {
         "Content-Type": "application/json"
       })
 
-      const response = await fetch(API_URL, {
+      const response = await fetchWithTimeout(API_URL, {
         method: 'GET',
         headers: headers
       })
@@ -456,9 +461,14 @@ async function getHosts() {
         }
       }
 
-      for (const host of hosts) {
-        services = await getServicesForHost(server, site_name, headers, host);
-        if (services.size > 0){
+      const hostResults = await Promise.all(
+        [...hosts].map(async (host) => {
+          const services = await getServicesForHost(server, site_name, headers, host);
+          return { host, services };
+        })
+      );
+      for (const { host, services } of hostResults) {
+        if (services && services.size > 0){
           server_info["hosts"].push({
             "name": host,
             "services": [...services]
