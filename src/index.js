@@ -4,10 +4,12 @@ const config = require('../config');
 const fs = require('fs-extra');
 const { execSync } = require('child_process');
 const fetch = require('node-fetch');
+// ponytail: 30s timeout per fetch, prevents startup hang on slow checkmk
 const fetchWithTimeout = (url, opts = {}, timeoutMs = 30000) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(url, { ...opts, signal: controller.signal }).finally(() => clearTimeout(timer));
+  return Promise.race([
+    fetch(url, opts),
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`fetch timeout after ${timeoutMs}ms`)), timeoutMs))
+  ]);
 };
 const csv = require('csvtojson');
 const URL = require('url').URL;
