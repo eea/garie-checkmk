@@ -4,6 +4,13 @@ const config = require('../config');
 const fs = require('fs-extra');
 const { execSync } = require('child_process');
 const fetch = require('node-fetch');
+// ponytail: 30s timeout per fetch, prevents startup hang on slow checkmk
+const fetchWithTimeout = (url, opts = {}, timeoutMs = 30000) => {
+  return Promise.race([
+    fetch(url, opts),
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`fetch timeout after ${timeoutMs}ms`)), timeoutMs))
+  ]);
+};
 const csv = require('csvtojson');
 const URL = require('url').URL;
 const dateFns = require('date-fns');
@@ -381,7 +388,7 @@ async function getServicesForHost(server, site_name, headers, host) {
 
     const SERVICES_API_URL = new URL(`/${site_name}/${services_partial_url}?` + params, `https://${server}`);
 
-    const service_response = await fetch(SERVICES_API_URL, {
+    const service_response = await fetchWithTimeout(SERVICES_API_URL, {
       method: 'GET',
       headers: headers,
     });
@@ -414,12 +421,12 @@ async function getServicesForHost(server, site_name, headers, host) {
 }
 
 async function getHosts() {
-  const additional_hosts = config.plugins.checkmk.additional_hosts;
+  const additional_hosts = config.plugins.checkmk.additional_hosts || [];
 
-  try {
-    const partial_url = "check_mk/api/1.0/domain-types/host/collections/all"
+  const partial_url = "check_mk/api/1.0/domain-types/host/collections/all"
 
-    for (const server_info of SERVER_CONFIG) {
+  for (const server_info of SERVER_CONFIG) {
+    try {
       let hosts = new Set();
       const { server, site_name, secret, checkmk_username } = server_info;
       console.log(`Getting hosts for server ${server} from checkmk.`);
@@ -434,12 +441,17 @@ async function getHosts() {
         "Content-Type": "application/json"
       })
 
-      const response = await fetch(API_URL, {
+      const response = await fetchWithTimeout(API_URL, {
         method: 'GET',
         headers: headers
       })
 
       const jsonResponse = await response.json();
+
+      if (!jsonResponse["value"] || !Array.isArray(jsonResponse["value"])) {
+        console.log(`Unexpected response format from checkmk server ${server}. Response:`, JSON.stringify(jsonResponse).slice(0, 200));
+        return;
+      }
 
       for (const host of jsonResponse["value"]) {
         if (host["title"] !== host["extensions"]["name"]) {
@@ -451,19 +463,23 @@ async function getHosts() {
         }
       }
 
-      for (const host of hosts) {
-        services = await getServicesForHost(server, site_name, headers, host);
-        if (services.size > 0){
+      const hostResults = await Promise.all(
+        [...hosts].map(async (host) => {
+          const services = await getServicesForHost(server, site_name, headers, host);
+          return { host, services };
+        })
+      );
+      for (const { host, services } of hostResults) {
+        if (services && services.size > 0){
           server_info["hosts"].push({
             "name": host,
             "services": [...services]
           });
         }
       }
+    } catch (err) {
+      console.log(`Could not get hosts from checkmk server ${server_info.server}.`, err);
     }
-
-  } catch (err) {
-    console.log("Could not get hosts from checkmk.", err);
   }
 }
 
@@ -494,6 +510,7 @@ const main = async () => {
     await getHosts();
 
     servicesAsList = getAllServicesAsList(SERVER_CONFIG);
+    console.log(`Found ${servicesAsList.length} HTTP services from checkmk.`);
 
     const { app, influx_obj } = await garie_plugin.init({
       getData: myGetData,

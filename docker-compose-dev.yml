@@ -1,12 +1,16 @@
 version: '3'
 services:
     influxdb:
-        image: 'influxdb:1.8'
+        image: 'influxdb:2.7'
         ports:
             - 8086:8086
         environment:
-            - INFLUXDB_ADMIN_USER=admin
-            - INFLUXDB_ADMIN_PASSWORD=admin
+            - DOCKER_INFLUXDB_INIT_MODE=setup
+            - DOCKER_INFLUXDB_INIT_USERNAME=admin
+            - DOCKER_INFLUXDB_INIT_PASSWORD=adminadmin
+            - DOCKER_INFLUXDB_INIT_ORG=garie
+            - DOCKER_INFLUXDB_INIT_BUCKET=default
+            - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=dev-token
 
     garie-plugin:
         build: .
@@ -25,12 +29,7 @@ services:
             - CMK_SECRETS=secret1,secret2
             - TZ=Europe/Copenhagen
             - CMK_USERNAMES=cmkapi-omdeea,cmkapi-omdeeaaws
-        depends_on:
-            - influxdb
-
-    chronograf:
-        image: 'chronograf:latest'
-        ports:
-            - 8888:8888
+            - INFLUX_TOKEN=dev-token
+            - INFLUX_ORG=garie
         depends_on:
             - influxdb
